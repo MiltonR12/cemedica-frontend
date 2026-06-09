@@ -29,10 +29,8 @@ import {
 
 type ITootip = {
   active?: boolean;
-  payload?: {
-    name?: string;
-    value?: number;
-  }[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  payload?: any[];
   label?: string;
 };
 
