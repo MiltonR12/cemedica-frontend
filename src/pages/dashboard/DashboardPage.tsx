@@ -1,5 +1,6 @@
 import { CalendarDays, CheckCircle2, Users, TrendingUp } from "lucide-react";
 import { useAppointmentStats, useAppointments } from "@/hooks/useAppointments";
+import { useUserStats } from "@/hooks/useUsers";
 import {
   Card,
   CardContent,
@@ -11,6 +12,29 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import {
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+
+type ITootip = {
+  active?: boolean;
+  payload?: {
+    name?: string;
+    value?: number;
+  }[];
+  label?: string;
+};
 
 const statusConfig = {
   SCHEDULED: {
@@ -31,6 +55,18 @@ const statusConfig = {
   },
 };
 
+const ROLE_COLORS = {
+  ADMIN: "#8b5cf6",
+  DOCTOR: "#33a19b",
+  RECEPCION: "#f97316",
+};
+
+const ROLE_LABELS = {
+  ADMIN: "Administrador",
+  DOCTOR: "Doctor",
+  RECEPCION: "Recepción",
+};
+
 function StatCard({
   icon: Icon,
   label,
@@ -48,11 +84,9 @@ function StatCard({
 }) {
   return (
     <Card className="card-premium bg-card/50 border-border/80 relative overflow-hidden group">
-      {/* Top subtle hover accent */}
       <div
         className={`absolute top-0 left-0 right-0 h-0.5 transition-all duration-300 opacity-0 group-hover:opacity-100 bg-linear-to-r ${color === "text-brand-orange" ? "from-brand-orange to-brand-orange/70" : "from-brand-teal to-brand-teal/70"}`}
       />
-
       <CardContent className="pt-6">
         <div className="flex items-center justify-between">
           <div>
@@ -80,9 +114,50 @@ function StatCard({
   );
 }
 
+const CustomTooltipArea = ({ active, payload, label }: ITootip) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-card border border-border/80 rounded-lg px-3 py-2 shadow-xl text-sm">
+        <p className="text-muted-foreground text-xs mb-1">{label}</p>
+        <p className="text-brand-teal font-bold">{payload[0].value} citas</p>
+      </div>
+    );
+  }
+  return null;
+};
+
+const CustomTooltipBar = ({ active, payload, label }: ITootip) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-card border border-border/80 rounded-lg px-3 py-2 shadow-xl text-sm">
+        <p className="text-white font-semibold text-xs mb-1 truncate max-w-40">
+          {label}
+        </p>
+        <p className="text-brand-orange font-bold">{payload[0].value} citas</p>
+      </div>
+    );
+  }
+  return null;
+};
+
+const CustomTooltipPie = ({ active, payload }: ITootip) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-card border border-border/80 rounded-lg px-3 py-2 shadow-xl text-sm">
+        <p className="text-white font-semibold">{payload[0].name}</p>
+        <p className="font-bold" style={{ color: payload[0].payload.fill }}>
+          {payload[0].value} usuarios
+        </p>
+      </div>
+    );
+  }
+  return null;
+};
+
 export default function DashboardPage() {
   const { data: stats, isLoading: statsLoading } = useAppointmentStats();
   const { data: appointments, isLoading: apptLoading } = useAppointments();
+  const { data: userStats, isLoading: userStatsLoading } = useUserStats();
 
   const todayStr = format(new Date(), "EEEE d 'de' MMMM, yyyy", { locale: es });
   const todayAppts =
@@ -95,6 +170,15 @@ export default function DashboardPage() {
         d.getFullYear() === t.getFullYear()
       );
     }) || [];
+
+  // Pie chart data from userStats
+  const pieData = userStats
+    ? Object.entries(userStats).map(([role, count]) => ({
+        name: ROLE_LABELS[role as keyof typeof ROLE_LABELS] || role,
+        value: count,
+        fill: ROLE_COLORS[role as keyof typeof ROLE_COLORS] || "#64748b",
+      }))
+    : [];
 
   return (
     <div className="space-y-6">
@@ -144,9 +228,216 @@ export default function DashboardPage() {
         />
       </div>
 
+      {/* Charts row 1: Area + Pie */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Today's appointments (takes 1 col on xl, or full on mobile) */}
-        <Card className="card-premium bg-card/50 border-border/80 xl:col-span-1 flex flex-col">
+        {/* Area Chart — Citas por mes */}
+        <Card className="card-premium bg-card/50 border-border/80 xl:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-white text-lg flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-brand-teal" />
+              Citas por mes
+            </CardTitle>
+            <CardDescription className="text-muted-foreground text-xs">
+              Últimos 6 meses — evolución de la demanda
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {statsLoading ? (
+              <Skeleton className="h-56 bg-muted/30 rounded-lg" />
+            ) : (
+              <ResponsiveContainer width="100%" height={220}>
+                <AreaChart
+                  data={stats?.citasPorMes || []}
+                  margin={{ top: 5, right: 10, left: -20, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="colorCitas" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#33a19b" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#33a19b" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(255,255,255,0.05)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="mes"
+                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    allowDecimals={false}
+                  />
+                  <Tooltip content={<CustomTooltipArea />} />
+                  <Area
+                    type="monotone"
+                    dataKey="total"
+                    stroke="#33a19b"
+                    strokeWidth={2.5}
+                    fill="url(#colorCitas)"
+                    dot={{
+                      fill: "#33a19b",
+                      r: 4,
+                      strokeWidth: 2,
+                      stroke: "#0f172a",
+                    }}
+                    activeDot={{
+                      r: 6,
+                      stroke: "#33a19b",
+                      strokeWidth: 2,
+                      fill: "#0f172a",
+                    }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Pie Chart — Distribución de roles */}
+        <Card className="card-premium bg-card/50 border-border/80">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-white text-lg flex items-center gap-2">
+              <Users className="w-5 h-5 text-violet-400" />
+              Distribución de roles
+            </CardTitle>
+            <CardDescription className="text-muted-foreground text-xs">
+              Usuarios activos por tipo
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {userStatsLoading ? (
+              <Skeleton className="h-56 bg-muted/30 rounded-lg" />
+            ) : (
+              <div className="flex flex-col items-center">
+                <ResponsiveContainer width="100%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={50}
+                      outerRadius={80}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {pieData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomTooltipPie />} />
+                  </PieChart>
+                </ResponsiveContainer>
+                {/* Legend */}
+                <div className="flex flex-col gap-2 w-full mt-1">
+                  {pieData.map((d) => (
+                    <div
+                      key={d.name}
+                      className="flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-2.5 h-2.5 rounded-full"
+                          style={{ background: d.fill }}
+                        />
+                        <span className="text-muted-foreground text-xs">
+                          {d.name}
+                        </span>
+                      </div>
+                      <span className="text-white text-xs font-bold font-mono">
+                        {d.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts row 2: Bar + Today's appointments */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        {/* Bar Chart — Top doctores */}
+        <Card className="card-premium bg-card/50 border-border/80 xl:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-white text-lg flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-brand-orange" />
+              Top doctores por citas
+            </CardTitle>
+            <CardDescription className="text-muted-foreground text-xs">
+              Los 5 médicos con más citas registradas
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {statsLoading ? (
+              <Skeleton className="h-48 bg-muted/30 rounded-lg" />
+            ) : (stats?.topDoctores?.length ?? 0) === 0 ? (
+              <div className="h-48 flex items-center justify-center">
+                <p className="text-muted-foreground/40 text-sm">
+                  Sin datos disponibles
+                </p>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart
+                  data={stats?.topDoctores || []}
+                  layout="vertical"
+                  margin={{ top: 0, right: 20, left: 0, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="colorBar" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#f97316" stopOpacity={0.9} />
+                      <stop
+                        offset="100%"
+                        stopColor="#f97316"
+                        stopOpacity={0.4}
+                      />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(255,255,255,0.05)"
+                    horizontal={false}
+                  />
+                  <XAxis
+                    type="number"
+                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    allowDecimals={false}
+                  />
+                  <YAxis
+                    dataKey="name"
+                    type="category"
+                    width={100}
+                    tick={{ fill: "#94a3b8", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v: string) =>
+                      v.length > 14 ? v.substring(0, 14) + "…" : v
+                    }
+                  />
+                  <Tooltip content={<CustomTooltipBar />} />
+                  <Bar
+                    dataKey="citas"
+                    fill="url(#colorBar)"
+                    radius={[0, 6, 6, 0]}
+                    maxBarSize={24}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Today's appointments */}
+        <Card className="card-premium bg-card/50 border-border/80 flex flex-col">
           <CardHeader className="pb-3">
             <CardTitle className="text-white text-lg flex items-center gap-2">
               <span className="pulse-dot" />
@@ -165,38 +456,35 @@ export default function DashboardPage() {
                 ))}
               </div>
             ) : todayAppts.length === 0 ? (
-              <div className="text-center py-16 text-muted-foreground/50">
-                <CalendarDays className="w-12 h-12 mx-auto mb-3 opacity-20" />
+              <div className="text-center py-12 text-muted-foreground/50">
+                <CalendarDays className="w-10 h-10 mx-auto mb-3 opacity-20" />
                 <p className="text-sm">No hay citas programadas para hoy</p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 overflow-y-auto max-h-72">
                 {todayAppts.map((appt) => {
                   const cfg =
                     statusConfig[appt.status] || statusConfig.SCHEDULED;
                   return (
                     <div
                       key={appt.id}
-                      className="flex items-center gap-4 p-4 rounded-lg bg-background/50 border border-border/60 hover:border-brand-teal/30 transition-colors"
+                      className="flex items-center gap-3 p-3 rounded-lg bg-background/50 border border-border/60 hover:border-brand-teal/30 transition-colors"
                     >
-                      <div className="text-center min-w-12">
-                        <p className="text-brand-teal font-extrabold text-sm">
+                      <div className="text-center min-w-10">
+                        <p className="text-brand-teal font-extrabold text-xs">
                           {format(new Date(appt.scheduledAt), "HH:mm")}
                         </p>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-white font-semibold text-sm truncate">
+                        <p className="text-white font-semibold text-xs truncate">
                           {appt.patient.firstName} {appt.patient.lastName}
                         </p>
-                        <p className="text-muted-foreground text-xs truncate mt-0.5">
+                        <p className="text-muted-foreground text-[10px] truncate mt-0.5">
                           {appt.reason}
-                        </p>
-                        <p className="text-muted-foreground/60 text-[10px] mt-0.5">
-                          Dr. {appt.doctor.name}
                         </p>
                       </div>
                       <Badge
-                        className={`${cfg.className} border text-[10px] uppercase font-bold tracking-wide`}
+                        className={`${cfg.className} border text-[10px] uppercase font-bold tracking-wide shrink-0`}
                       >
                         {cfg.label}
                       </Badge>
@@ -207,87 +495,87 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
-
-        {/* Recent appointments (takes 2 cols on xl) */}
-        <Card className="card-premium bg-card/50 border-border/80 xl:col-span-2">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-white text-lg flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-brand-teal" />
-              Últimas citas registradas
-            </CardTitle>
-            <CardDescription className="text-muted-foreground text-xs">
-              Las 5 citas médicas más recientes en el sistema
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {apptLoading ? (
-              <div className="space-y-2">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <Skeleton key={i} className="h-10 bg-muted/30 rounded" />
-                ))}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-muted-foreground border-b border-border/40 text-left">
-                      <th className="pb-3 font-semibold text-xs uppercase tracking-wider">
-                        Paciente
-                      </th>
-                      <th className="pb-3 font-semibold text-xs uppercase tracking-wider hidden sm:table-cell">
-                        Doctor
-                      </th>
-                      <th className="pb-3 font-semibold text-xs uppercase tracking-wider">
-                        Fecha / Hora
-                      </th>
-                      <th className="pb-3 font-semibold text-xs uppercase tracking-wider">
-                        Estado
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/20">
-                    {(appointments || []).slice(0, 5).map((appt) => {
-                      const cfg =
-                        statusConfig[appt.status] || statusConfig.SCHEDULED;
-                      return (
-                        <tr
-                          key={appt.id}
-                          className="text-slate-300 hover:bg-secondary/20 transition-colors"
-                        >
-                          <td className="py-3 font-semibold text-white">
-                            {appt.patient.firstName} {appt.patient.lastName}
-                          </td>
-                          <td className="py-3 text-muted-foreground hidden sm:table-cell">
-                            {appt.doctor.name}
-                          </td>
-                          <td className="py-3 text-muted-foreground font-mono">
-                            {format(
-                              new Date(appt.scheduledAt),
-                              "dd/MM/yyyy HH:mm",
-                            )}
-                          </td>
-                          <td className="py-3">
-                            <Badge
-                              className={`${cfg.className} border text-[10px] uppercase font-bold tracking-wide`}
-                            >
-                              {cfg.label}
-                            </Badge>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {!appointments?.length && (
-                  <p className="text-center text-muted-foreground/40 text-sm py-12">
-                    Sin citas médicas registradas
-                  </p>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
       </div>
+
+      {/* Recent appointments table */}
+      <Card className="card-premium bg-card/50 border-border/80">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-white text-lg flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-brand-teal" />
+            Últimas citas registradas
+          </CardTitle>
+          <CardDescription className="text-muted-foreground text-xs">
+            Las 5 citas médicas más recientes en el sistema
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {apptLoading ? (
+            <div className="space-y-2">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Skeleton key={i} className="h-10 bg-muted/30 rounded" />
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-muted-foreground border-b border-border/40 text-left">
+                    <th className="pb-3 font-semibold text-xs uppercase tracking-wider">
+                      Paciente
+                    </th>
+                    <th className="pb-3 font-semibold text-xs uppercase tracking-wider hidden sm:table-cell">
+                      Doctor
+                    </th>
+                    <th className="pb-3 font-semibold text-xs uppercase tracking-wider">
+                      Fecha / Hora
+                    </th>
+                    <th className="pb-3 font-semibold text-xs uppercase tracking-wider">
+                      Estado
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/20">
+                  {(appointments || []).slice(0, 5).map((appt) => {
+                    const cfg =
+                      statusConfig[appt.status] || statusConfig.SCHEDULED;
+                    return (
+                      <tr
+                        key={appt.id}
+                        className="text-slate-300 hover:bg-secondary/20 transition-colors"
+                      >
+                        <td className="py-3 font-semibold text-white">
+                          {appt.patient.firstName} {appt.patient.lastName}
+                        </td>
+                        <td className="py-3 text-muted-foreground hidden sm:table-cell">
+                          {appt.doctor.name}
+                        </td>
+                        <td className="py-3 text-muted-foreground font-mono">
+                          {format(
+                            new Date(appt.scheduledAt),
+                            "dd/MM/yyyy HH:mm",
+                          )}
+                        </td>
+                        <td className="py-3">
+                          <Badge
+                            className={`${cfg.className} border text-[10px] uppercase font-bold tracking-wide`}
+                          >
+                            {cfg.label}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {!appointments?.length && (
+                <p className="text-center text-muted-foreground/40 text-sm py-12">
+                  Sin citas médicas registradas
+                </p>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

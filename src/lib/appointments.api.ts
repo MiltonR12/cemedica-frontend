@@ -23,6 +23,8 @@ export interface DashboardStats {
   completed: number
   cancelled: number
   totalPatients: number
+  citasPorMes: { mes: string; total: number }[]
+  topDoctores: { name: string; citas: number }[]
 }
 
 export interface CreateAppointmentData {

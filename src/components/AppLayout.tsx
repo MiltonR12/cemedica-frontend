@@ -10,6 +10,8 @@ import {
   Menu,
   X,
   ChevronRight,
+  UserCog,
+  Shield,
 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { authApi } from "@/lib/auth.api";
@@ -28,6 +30,11 @@ const navItems = [
   { to: "/patients", icon: Users, label: "Pacientes" },
   { to: "/appointments", icon: CalendarDays, label: "Citas" },
   { to: "/reports", icon: FileText, label: "Reportes" },
+];
+
+const adminNavItems = [
+  { to: "/users", icon: UserCog, label: "Usuarios" },
+  { to: "/audit", icon: Shield, label: "Auditoría" },
 ];
 
 const roleLabel: Record<string, string> = {
@@ -145,6 +152,53 @@ export default function AppLayout() {
                 )}
               </Tooltip>
             ))}
+
+            {/* Admin-only section */}
+            {user?.role === "ADMIN" && (
+              <>
+                <div className={`pt-3 pb-1 ${sidebarOpen ? "px-3" : "px-0"}`}>
+                  {sidebarOpen ? (
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50">
+                      Admin
+                    </p>
+                  ) : (
+                    <div className="border-t border-border/30 my-1" />
+                  )}
+                </div>
+                {adminNavItems.map((item) => (
+                  <Tooltip key={item.to} delayDuration={0}>
+                    <TooltipTrigger asChild>
+                      <NavLink
+                        to={item.to}
+                        className={({ isActive }) => `
+                          flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
+                          transition-all duration-150 group relative
+                          ${
+                            isActive
+                              ? "bg-violet-500/10 text-violet-400 border border-violet-500/20 shadow-[0_0_15px_-3px_rgba(139,92,246,0.15)]"
+                              : "text-muted-foreground hover:text-white hover:bg-secondary/40"
+                          }
+                        `}
+                        aria-label={item.label}
+                      >
+                        <item.icon className="w-5 h-5 shrink-0" />
+                        {sidebarOpen && (
+                          <span className="truncate">{item.label}</span>
+                        )}
+                      </NavLink>
+                    </TooltipTrigger>
+                    {!sidebarOpen && (
+                      <TooltipContent
+                        side="right"
+                        className="bg-card border border-border text-foreground"
+                      >
+                        <p>{item.label}</p>
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                ))}
+              </>
+            )}
           </nav>
 
           {/* User section */}
